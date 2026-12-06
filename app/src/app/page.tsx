@@ -390,8 +390,11 @@ export default function HomePage() {
   );
 
   // Load live SantaCAN MyRegistry list on mount
+  // A link such as /?registry=3516582 opens the site on that list instead.
   useEffect(() => {
-    void loadMyRegistry(DEFAULT_REGISTRY_ID);
+    const fromLink = Number(new URLSearchParams(window.location.search).get("registry"));
+    const id = Number.isInteger(fromLink) && fromLink > 0 ? fromLink : DEFAULT_REGISTRY_ID;
+    void loadMyRegistry(id);
   }, [loadMyRegistry]);
 
   const activeItems = useMemo(() => {
