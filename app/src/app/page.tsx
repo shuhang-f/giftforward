@@ -18,6 +18,7 @@ import {
 import { McpTraceDrawer } from "@/components/McpTraceDrawer";
 import { RegistryCard } from "@/components/RegistryCard";
 import SeasonBar from "@/components/SeasonBar";
+import { safeReadJson } from "@/lib/http";
 import {
   INITIAL_REGISTRY_ITEMS,
   QUICK_ADD_PRESETS,
@@ -187,7 +188,7 @@ export default function HomePage() {
     const seq = ++claimsSeq.current;
     try {
       const res = await fetch(`/api/claims?registryId=${id}`, { cache: "no-store" });
-      const json = await res.json();
+      const json = await safeReadJson<ClaimsState>(res);
       if (res.ok && seq === claimsSeq.current) {
         setClaims(json as ClaimsState);
         setClaimsLoaded(true);
@@ -344,10 +345,15 @@ export default function HomePage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ merchant, forceRefresh }),
         });
-        const json = await res.json();
+        const json = await safeReadJson<{
+          trace?: McpTraceEntry;
+          data?: MerchantVerificationData;
+          error?: string;
+        }>(res);
         if (json.trace) pushTrace(json.trace);
-        if (json.data) {
-          setVerifications((prev) => ({ ...prev, [merchant]: json.data }));
+        const verificationData = json.data;
+        if (verificationData) {
+          setVerifications((prev) => ({ ...prev, [merchant]: verificationData }));
         }
       } catch (e) {
         setVerifications((prev) => ({
@@ -370,7 +376,12 @@ export default function HomePage() {
       setRegistryError(null);
       try {
         const res = await fetch(`/api/myregistry/list?registryId=${id}`);
-        const json = await res.json();
+        const json = await safeReadJson<{
+          registry?: MyRegistryInfo;
+          items?: RegistryItem[];
+          traces?: McpTraceEntry[];
+          error?: string;
+        }>(res);
         if (!res.ok) {
           throw new Error(json.error || `HTTP ${res.status}`);
         }
@@ -480,7 +491,10 @@ export default function HomePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ merchant, limit: 4 }),
       });
-      const json = await res.json();
+      const json = await safeReadJson<{
+        trace?: McpTraceEntry;
+        data?: CheckoutResolveData;
+      }>(res);
       if (json.trace) pushTrace(json.trace);
       const offers: SimplyCodesOffer[] = json.data?.offers ?? [];
       for (const o of offers) {
@@ -628,7 +642,10 @@ export default function HomePage() {
       const res = await fetch(
         `/api/myregistry/search?q=${encodeURIComponent(searchQuery.trim())}`
       );
-      const json = await res.json();
+      const json = await safeReadJson<{
+        trace?: McpTraceEntry;
+        results?: MyRegistrySearchResult[];
+      }>(res);
       if (json.trace) pushTrace(json.trace);
       setSearchResults(json.results || []);
     } finally {
@@ -649,7 +666,9 @@ export default function HomePage() {
           rawInput: wishInput.trim(),
         }),
       });
-      const json = await res.json();
+      const json = await safeReadJson<{
+        item?: Omit<RegistryItem, "id" | "source" | "priority" | "claimed" | "axiomsCovered">;
+      }>(res);
       if (json.item) {
         const newItem: RegistryItem = {
           id: `wish-${Date.now()}`,

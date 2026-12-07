@@ -20,6 +20,7 @@ import {
   ThumbsUp,
   TrendingUp,
 } from "lucide-react";
+import { safeReadJson } from "@/lib/http";
 import {
   downloadWatchlistReminderIcs,
   evaluateGiftValue,
@@ -134,7 +135,10 @@ export function RegistryCard({
           question: item.consultQuestion,
         }),
       });
-      const json = await res.json();
+      const json = await safeReadJson<{
+        trace?: McpTraceEntry;
+        data: TruthConsultData;
+      }>(res);
       if (json.trace) onTrace(json.trace);
       setTruth(json.data);
     } catch (e) {
@@ -162,7 +166,10 @@ export function RegistryCard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ claim }),
       });
-      let json = await startRes.json();
+      let json = await safeReadJson<{
+        trace?: McpTraceEntry;
+        data: AxiomsCheckData;
+      }>(startRes);
       if (json.trace) onTrace(json.trace);
       let current: AxiomsCheckData = json.data;
       setCheckData(current);
@@ -179,7 +186,10 @@ export function RegistryCard({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ checkId: current.checkId }),
         });
-        json = await pollRes.json();
+        json = await safeReadJson<{
+          trace?: McpTraceEntry;
+          data: AxiomsCheckData;
+        }>(pollRes);
         if (json.trace) onTrace(json.trace);
         current = json.data;
         setCheckData(current);
@@ -208,7 +218,10 @@ export function RegistryCard({
           limit: 4,
         }),
       });
-      const json = await res.json();
+      const json = await safeReadJson<{
+        trace?: McpTraceEntry;
+        data: CheckoutResolveData;
+      }>(res);
       if (json.trace) onTrace(json.trace);
       setCheckout(json.data);
       if (json.data && onCheckoutLoaded) {
@@ -239,7 +252,10 @@ export function RegistryCard({
           merchant: item.merchant,
         }),
       });
-      const json = await res.json();
+      const json = await safeReadJson<{
+        trace?: McpTraceEntry;
+        data: LivePriceResult;
+      }>(res);
       if (json.trace) onTrace(json.trace);
       setPriceData(json.data);
     } catch (e) {
@@ -267,7 +283,10 @@ export function RegistryCard({
           promoCode: code,
         }),
       });
-      const json = await res.json();
+      const json = await safeReadJson<{
+        trace?: McpTraceEntry;
+        data: VerifyCodeData;
+      }>(res);
       if (json.trace) onTrace(json.trace);
       setVerifyCodeResult(json.data);
     } catch (err) {
@@ -299,7 +318,7 @@ export function RegistryCard({
           notes: `Reported from GiftForward (${item.title.slice(0, 60)})`,
         }),
       });
-      const json = await res.json();
+      const json = await safeReadJson<{ trace?: McpTraceEntry }>(res);
       if (json.trace) onTrace(json.trace);
       setReportedCodes((prev) => ({ ...prev, [codeRef]: outcome }));
     } catch {

@@ -3,6 +3,8 @@ import { getAxiomsConfig } from "@/lib/env";
 import { inferKnownCategorySlug } from "@/lib/mcp";
 import type { LivePriceResult, McpTraceEntry } from "@/lib/types";
 
+export const maxDuration = 60;
+
 const GEMINI_MODELS = [
   "gemini-4-neon",
   "gemini-4-neon-preview",
@@ -97,13 +99,19 @@ function localParseWish(raw: string, childName?: string, ageGroup?: string) {
   };
 }
 
+let cachedDiscoveredModels: { expiresAt: number; models: string[] } | null = null;
+
 async function discoverAvailableModels(apiKey: string): Promise<string[]> {
+  if (cachedDiscoveredModels && cachedDiscoveredModels.expiresAt > Date.now()) {
+    return cachedDiscoveredModels.models;
+  }
   try {
     const res = await fetch(
       "https://generativelanguage.googleapis.com/v1beta/models",
       {
         headers: { "x-goog-api-key": apiKey },
         cache: "no-store",
+        signal: AbortSignal.timeout(5000),
       }
     );
     if (!res.ok) return [];
@@ -117,7 +125,7 @@ async function discoverAvailableModels(apiKey: string): Promise<string[]> {
       .map((m) => (m.name || "").replace(/^models\//, ""))
       .filter(Boolean);
     // Prioritize neon first, then gemini-4/3/2.5 flash models
-    return names.sort((a, b) => {
+    const sorted = names.sort((a, b) => {
       const score = (n: string) =>
         n.includes("neon")
           ? 0
@@ -130,6 +138,8 @@ async function discoverAvailableModels(apiKey: string): Promise<string[]> {
           : 4;
       return score(a) - score(b);
     });
+    cachedDiscoveredModels = { expiresAt: Date.now() + 10 * 60 * 1000, models: sorted };
+    return sorted;
   } catch {
     return [];
   }
@@ -177,6 +187,7 @@ async function callGeminiWithFallback(
         },
         body: JSON.stringify(payload),
         cache: "no-store",
+        signal: AbortSignal.timeout(15000),
       });
       if (res.ok) {
         const json = (await res.json()) as Record<string, unknown>;
@@ -195,6 +206,7 @@ async function callGeminiWithFallback(
           },
           body: JSON.stringify(payload),
           cache: "no-store",
+          signal: AbortSignal.timeout(15000),
         });
         if (retryRes.ok) {
           const json = (await retryRes.json()) as Record<string, unknown>;

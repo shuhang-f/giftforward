@@ -28,6 +28,8 @@ function myRegistryPurchaseUrl(raw?: string): string | undefined {
   }
 }
 
+export const maxDuration = 60;
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);

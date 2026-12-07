@@ -4,6 +4,7 @@ import { CLAIM_HOLD_MS, MAX_CLAIMS_PER_PERSON, getClaimStore, type ClaimRecord }
 import { callMcpTool } from "@/lib/mcp";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 /** What a visitor may know about a claim: who (first name, last initial), whether it is theirs, and until when. */
 function publicClaim(c: ClaimRecord, viewerId?: string) {

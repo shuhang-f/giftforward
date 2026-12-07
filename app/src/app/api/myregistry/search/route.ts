@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { callMcpTool } from "@/lib/mcp";
 import type { MyRegistrySearchResult } from "@/lib/types";
 
+export const maxDuration = 60;
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
