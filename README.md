@@ -1,90 +1,54 @@
-# ProductAi × SimplyCodes: Holiday Shopping Demo
+# GiftForward
 
-Team repo for the **Product AI hackathon (Dec 6, 2026)**. Goal: a working holiday-shopping demo that chains two MCP tools:
+Holiday gift-registry shopping assistant built with Next.js and live MCP integrations (**MyRegistry**, **Axioms Truth Graph**, and **SimplyCodes**), plus optional **Gemini** live price grounding.
 
-- **Truth Graph (axioms)**: verified product "ground truths".
-  - **Consult**: multi-turn, guides a shopper from a vague need to a specific pick.
-  - **Check**: quick verification of one or two product claims.
-  - Rate-limited today, so cache results and don't loop on it.
-- **SimplyCodes (deals)**: coupon/promo codes for the chosen merchant. Unlimited today. US merchants only.
+**The pitch:** pick the right gift from a real registry with verified product evidence, then pay less for it with working promo codes.
 
-The pitch in one line: **pick the right product with evidence, then pay less for it.**
+## Features
 
-## Timeline (local time)
+- **Live MyRegistry lookup** — Browse kids' holiday wishlists (or deep-link directly via `/?registry=<id>`).
+- **Axioms Truth Graph MCP** — Verify product claims and surface evidence-backed picks.
+- **SimplyCodes MCP** — Fetch current US merchant promo codes, filter stale/zombie offers (>30d), and label storewide vs. select-item and low-sample rates.
+- **Buy Now vs. Watch Later + Budget Planner** — Freshness/TTL signals, reminder watchlist, and budget optimization using storewide percentage codes.
+- **Optional Gemini grounding** — Live price checks and wish parsing when `GEMINI_API_KEY` is configured.
+- **Optional shared gift claiming** — Multi-user claiming via WorkOS AuthKit + Upstash Redis (automatically disabled when env vars are omitted).
 
-| Time | What |
-|------|------|
-| ~3:00 PM | Optional pre-pitch for early feedback |
-| **4:00 PM** | **Code freeze**: merge to `main` before this |
-| 4:15 PM | Demos (5 minutes, live product beats slides) |
+## Project Layout
 
-## How we're judged (100 pts)
-
-| Category | Pts | What it means for us |
-|----------|-----|----------------------|
-| MCP craft | 30 | At least one **working** MCP call, live in the demo |
-| Shopping utility | 30 | Solves a real shopper problem end to end |
-| Trust & evidence | 25 | Show *why* a pick is right (cite axioms) and that a code works |
-| Presentation | 15 | Clear 5-minute story |
-| Team bonus | 5 | Teams of 2+ |
-
-**Categories with good Truth Graph coverage:** skincare, footwear, phones/handhelds, electronics, mattresses. Sparse categories (e.g. stand mixers) return little, so stay inside these for the demo.
-
-## Setup (5 minutes)
-
-### 1. Get your own key
-Each person uses **their own** Axioms key. Don't share keys and never paste one into code, issues, or chat logs. This repo is **public**.
-
-```bash
-cp .env.example .env      # then put your key in .env
-export AXIOMS_API_KEY=...  # or export it in your shell
-```
-
-### 2. Connect the MCP servers
-
-**Claude Code:** this repo ships a `.mcp.json` that reads `AXIOMS_API_KEY` from your environment. Export the variable, then run `claude` from the repo root and approve the two servers (`axioms`, `simplycodes`). Check with `/mcp`.
-
-Or add them by hand:
-
-```bash
-claude mcp add --transport http axioms https://mcp.axioms.ai/mcp \
-  --header "Authorization: Bearer $AXIOMS_API_KEY"
-
-claude mcp add --transport http simplycodes https://mcp.axioms.ai/mcp/deals \
-  --header "Authorization: Bearer $AXIOMS_API_KEY"
-```
-
-**Other MCP clients (Cursor, Claude Desktop, etc.):** add two HTTP (streamable) servers with the URLs above and an `Authorization: Bearer <your key>` header.
-
-### 3. Smoke test
-Ask your client something like:
-- "Use axioms Consult to help me pick running shoes for flat feet under $150."
-- "Use simplycodes to find current promo codes for nike.com."
-
-If both answer, you're set.
-
-## How we work
-
-- **Claim an issue** before starting (assign yourself or comment). Keep tasks small.
-- **Branch** off `main` as `yourname/short-topic`, open a PR, get one teammate to glance at it, merge.
-- Don't commit `.env` or any key. If you do by accident, tell the team so the key gets rotated.
-- After ~3:30 PM, only merge fixes for the demo path.
-
-## Ideas on the table
-
-No concept is locked yet. Pick one in the kickoff issue.
-
-- **Gift finder with receipts:** Consult narrows a vague gift idea to a pick, Check verifies the key claims, SimplyCodes finds a working code at checkout.
-- **"Is this claim true?" + best price:** paste a product page claim, verify it, then surface codes for that merchant.
-- **Price-gap helper:** compare a product across retailers and close the gap with codes (US merchants only in SimplyCodes).
-
-## Project layout
-
-```
+```text
 .
-├── .env.example   # copy to .env, add your own key
-├── .mcp.json      # MCP servers for Claude Code (uses $AXIOMS_API_KEY)
+├── app/            # Next.js 15 App Router application
+├── .mcp.json       # MCP server config for Claude Code
+├── .env.example    # Root MCP key template
 └── README.md
 ```
 
-Add app code under `app/` (or similar) once the stack is chosen.
+## Local Development
+
+```bash
+cd app
+cp .env.example .env.local
+# Add AXIOMS_API_KEY (required) and GEMINI_API_KEY (optional)
+npm install
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+## Deploying on Vercel
+
+1. Import `shuhang-f/giftforward` in the [Vercel Dashboard](https://vercel.com/new).
+2. Set **Root Directory** to `app`.
+3. Add Environment Variables:
+   - `AXIOMS_API_KEY` *(required — covers both Axioms and SimplyCodes MCP)*
+   - `GEMINI_API_KEY` *(optional — enables live price check & wish parsing)*
+   - *Optional gift claiming (can be added later):* `WORKOS_CLIENT_ID`, `WORKOS_COOKIE_PASSWORD`, `NEXT_PUBLIC_WORKOS_REDIRECT_URI`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`
+4. Click **Deploy**.
+
+## Credits
+
+Originally built during the **Product AI × SimplyCodes Hackathon (Dec 6, 2026)** in [SenquaSteve/ProductAi-SimplyCodes](https://github.com/SenquaSteve/ProductAi-SimplyCodes).
+
+- **Shuhang Feng** ([@shuhang-f](https://github.com/shuhang-f))
+- **Steven** ([@SenquaSteve](https://github.com/SenquaSteve))
+- **Sweety Kumari** ([@sweetyaianalytics-oss](https://github.com/sweetyaianalytics-oss))
