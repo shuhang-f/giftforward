@@ -1,8 +1,23 @@
 import { NextResponse } from "next/server";
+import { unstable_cache } from "next/cache";
 import { callMcpTool } from "@/lib/mcp";
 import type { MerchantVerificationData } from "@/lib/types";
 
 export const maxDuration = 60;
+
+const VERIFY_MERCHANT_TTL_SECONDS = 6 * 60 * 60; // 6 hours
+
+const cachedVerifyMerchant = unstable_cache(
+  async (merchantKey: string) =>
+    callMcpTool(
+      "simplycodes",
+      "get_merchant_verification",
+      { merchant: merchantKey },
+      { useCache: true }
+    ),
+  ["mcp-verify-merchant-v1"],
+  { revalidate: VERIFY_MERCHANT_TTL_SECONDS }
+);
 
 export async function POST(req: Request) {
   try {
@@ -18,12 +33,14 @@ export async function POST(req: Request) {
       );
     }
 
-    const { structured, trace } = await callMcpTool(
-      "simplycodes",
-      "get_merchant_verification",
-      { merchant },
-      { useCache: true, forceRefresh: Boolean(body.forceRefresh) }
-    );
+    const { structured, trace } = body.forceRefresh
+      ? await callMcpTool(
+          "simplycodes",
+          "get_merchant_verification",
+          { merchant: merchant.toLowerCase() },
+          { useCache: true, forceRefresh: true }
+        )
+      : await cachedVerifyMerchant(merchant.toLowerCase());
 
     if (structured.refusal) {
       const data: MerchantVerificationData = {

@@ -1,8 +1,39 @@
 import { NextResponse } from "next/server";
+import { unstable_cache } from "next/cache";
 import { callMcpTool } from "@/lib/mcp";
 import type { CheckoutResolveData, SimplyCodesOffer } from "@/lib/types";
 
 export const maxDuration = 60;
+
+const CHECKOUT_TTL_SECONDS = 12 * 60 * 60; // 12 hours — protects Explorer 50/day promo-code quota
+
+function isQuotaError(msg: string): boolean {
+  return /429|quota|daily limit|rate limit|limit exceeded/i.test(msg);
+}
+
+const cachedResolveCheckout = unstable_cache(
+  async (merchantKey: string, limit: number) => {
+    const { structured, trace } = await callMcpTool(
+      "simplycodes",
+      "axioms_resolve_checkout",
+      { merchant: merchantKey, limit },
+      { useCache: true }
+    );
+    const status = String(structured.status || "ok");
+    const refusal =
+      typeof structured.refusal === "string"
+        ? structured.refusal
+        : typeof (structured.simplycodes as Record<string, unknown> | undefined)?.refusal === "string"
+        ? String((structured.simplycodes as Record<string, unknown>).refusal)
+        : "";
+    if (status === "error" || isQuotaError(refusal)) {
+      throw new Error(refusal || "Checkout resolution error");
+    }
+    return { structured, trace };
+  },
+  ["mcp-checkout-v1"],
+  { revalidate: CHECKOUT_TTL_SECONDS }
+);
 
 export async function POST(req: Request) {
   try {
@@ -20,11 +51,9 @@ export async function POST(req: Request) {
       );
     }
 
-    const { structured, trace } = await callMcpTool(
-      "simplycodes",
-      "axioms_resolve_checkout",
-      { merchant, limit },
-      { useCache: true }
+    const { structured, trace } = await cachedResolveCheckout(
+      merchant.toLowerCase(),
+      limit
     );
 
     const sc =
@@ -72,10 +101,13 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ data, trace });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
+    const raw = err instanceof Error ? err.message : "Unknown error";
+    const message = isQuotaError(raw)
+      ? "Daily live promo-code quota reached (50/day on Explorer plan). Resets at 00:00 UTC — cached stores and store verification remain available."
+      : raw;
     return NextResponse.json(
       { data: { status: "error", offers: [], refusal: message }, error: message },
-      { status: 500 }
+      { status: isQuotaError(raw) ? 200 : 500 }
     );
   }
 }

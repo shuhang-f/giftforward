@@ -1,8 +1,32 @@
 import { NextResponse } from "next/server";
+import { unstable_cache } from "next/cache";
 import { callMcpTool } from "@/lib/mcp";
 import type { SimplyCodesOffer, VerifyCodeData } from "@/lib/types";
 
 export const maxDuration = 60;
+
+const VERIFY_CODE_TTL_SECONDS = 6 * 60 * 60; // 6 hours
+
+function isQuotaError(msg: string): boolean {
+  return /429|quota|daily limit|rate limit|limit exceeded/i.test(msg);
+}
+
+const cachedVerifyCode = unstable_cache(
+  async (merchantKey: string, promoKey: string) => {
+    const result = await callMcpTool(
+      "simplycodes",
+      "verify_promo_code",
+      { merchant: merchantKey, promo_code: promoKey },
+      { useCache: true }
+    );
+    if (typeof result.structured.refusal === "string" && isQuotaError(result.structured.refusal)) {
+      throw new Error(result.structured.refusal);
+    }
+    return result;
+  },
+  ["mcp-verify-code-v1"],
+  { revalidate: VERIFY_CODE_TTL_SECONDS }
+);
 
 export async function POST(req: Request) {
   try {
@@ -20,11 +44,9 @@ export async function POST(req: Request) {
       );
     }
 
-    const { structured, trace } = await callMcpTool(
-      "simplycodes",
-      "verify_promo_code",
-      { merchant, promo_code: promoCode },
-      { useCache: true }
+    const { structured, trace } = await cachedVerifyCode(
+      merchant.toLowerCase(),
+      promoCode.toUpperCase()
     );
 
     if (structured.refusal) {
@@ -58,10 +80,13 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ data, trace });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
+    const raw = err instanceof Error ? err.message : "Unknown error";
+    const message = isQuotaError(raw)
+      ? "Daily live promo-code quota reached (50/day on Explorer plan). Resets at 00:00 UTC."
+      : raw;
     return NextResponse.json(
       { data: { status: "error", offers: [], refusal: message }, error: message },
-      { status: 500 }
+      { status: isQuotaError(raw) ? 200 : 500 }
     );
   }
 }

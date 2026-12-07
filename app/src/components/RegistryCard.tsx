@@ -29,7 +29,6 @@ import {
   isOfferStaleOrFailing,
 } from "@/lib/value-signal";
 import type {
-  AxiomsCheckData,
   CheckoutResolveData,
   LivePriceResult,
   McpTraceEntry,
@@ -98,14 +97,6 @@ export function RegistryCard({
   const [truth, setTruth] = useState<TruthConsultData | null>(null);
   const [loadingTruth, setLoadingTruth] = useState(false);
 
-  const [claimInput, setClaimInput] = useState(
-    item.sampleClaim ||
-      `Higher-priced ${item.tag.toLowerCase()} always last longer than mid-range options.`
-  );
-  const [checkData, setCheckData] = useState<AxiomsCheckData | null>(null);
-  const [checkingClaim, setCheckingClaim] = useState(false);
-  const [checkPollCount, setCheckPollCount] = useState(0);
-
   const [checkout, setCheckout] = useState<CheckoutResolveData | null>(null);
   const [loadingCheckout, setLoadingCheckout] = useState(false);
 
@@ -149,59 +140,6 @@ export function RegistryCard({
       });
     } finally {
       setLoadingTruth(false);
-    }
-  }
-
-  async function handleRunAxiomsCheck(e: React.FormEvent) {
-    e.preventDefault();
-    const claim = claimInput.trim();
-    if (!claim) return;
-    setCheckingClaim(true);
-    setCheckData(null);
-    setCheckPollCount(0);
-
-    try {
-      const startRes = await fetch("/api/mcp/check", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ claim }),
-      });
-      let json = await safeReadJson<{
-        trace?: McpTraceEntry;
-        data: AxiomsCheckData;
-      }>(startRes);
-      if (json.trace) onTrace(json.trace);
-      let current: AxiomsCheckData = json.data;
-      setCheckData(current);
-
-      // Poll async axioms_check if pending (usually 3-5 polls, ~15-20s)
-      let attempts = 0;
-      while (current?.status === "pending" && current.checkId && attempts < 14) {
-        attempts += 1;
-        setCheckPollCount(attempts);
-        const delayMs = Math.min(Math.max(current.retryAfterMs || 3500, 2500), 5000);
-        await new Promise((r) => setTimeout(r, delayMs));
-        const pollRes = await fetch("/api/mcp/check", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ checkId: current.checkId }),
-        });
-        json = await safeReadJson<{
-          trace?: McpTraceEntry;
-          data: AxiomsCheckData;
-        }>(pollRes);
-        if (json.trace) onTrace(json.trace);
-        current = json.data;
-        setCheckData(current);
-      }
-    } catch (err) {
-      setCheckData({
-        status: "error",
-        claims: [],
-        reason: err instanceof Error ? err.message : "Claim check failed",
-      });
-    } finally {
-      setCheckingClaim(false);
     }
   }
 
@@ -679,86 +617,6 @@ export function RegistryCard({
               </p>
             </div>
           )}
-
-          {/* Async Marketing Claim Verifier (axioms_check) */}
-          <div className="mt-3.5 rounded-xl border border-stone-200 bg-white p-3">
-            <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-stone-900">
-              Heard a claim about this? Check it
-            </div>
-            <form onSubmit={handleRunAxiomsCheck} className="flex flex-wrap gap-2">
-              <input
-                type="text"
-                value={claimInput}
-                onChange={(e) => setClaimInput(e.target.value)}
-                placeholder="Type a claim to check"
-                className="min-w-[180px] flex-1 rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs focus:border-[var(--season-deep)] focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={checkingClaim || !claimInput.trim()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--season-deep)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--season-deeper)] disabled:opacity-50"
-              >
-                {checkingClaim ? (
-                  <>
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                    Grading{checkPollCount > 0 ? ` (poll ${checkPollCount})` : "…"}
-                  </>
-                ) : (
-                  "Check claim"
-                )}
-              </button>
-            </form>
-
-            {checkData && (
-              <div className="mt-2.5 space-y-2">
-                {checkData.status === "pending" && (
-                  <p className="text-[11px] text-stone-600">
-                    Checking the claim against the research. This takes about 15 seconds.
-                  </p>
-                )}
-                {checkData.claims.map((c) => (
-                  <div
-                    key={c.index}
-                    className="rounded-lg border border-stone-200 bg-stone-50 p-2.5 text-xs"
-                  >
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                          c.state.includes("true") || c.state.includes("verified")
-                            ? "bg-emerald-100 text-emerald-800"
-                            : c.state.includes("false") || c.state.includes("refuted")
-                            ? "bg-rose-100 text-rose-800"
-                            : "bg-amber-100 text-amber-900"
-                        }`}
-                      >
-                        {c.state.replace(/_/g, " ")}
-                      </span>
-                      <span className="font-semibold text-stone-800">
-                        {c.text}
-                      </span>
-                    </div>
-                    {c.plain_truth && (
-                      <p className="mt-1 leading-relaxed text-stone-700">
-                        {c.plain_truth}
-                      </p>
-                    )}
-                    {c.reason && !c.plain_truth && (
-                      <p className="mt-1 text-stone-500">{c.reason}</p>
-                    )}
-                    {c.what_would_change && (
-                      <p className="mt-1 text-[11px] text-stone-500">
-                        <strong>What would settle it:</strong>{" "}
-                        {c.what_would_change}
-                      </p>
-                    )}
-                  </div>
-                ))}
-                {checkData.reason && checkData.claims.length === 0 && (
-                  <p className="text-xs text-rose-700">{checkData.reason}</p>
-                )}
-              </div>
-            )}
-          </div>
         </div>
       )}
 

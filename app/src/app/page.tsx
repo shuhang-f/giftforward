@@ -482,9 +482,20 @@ export default function HomePage() {
   const restItems = planIds || noneProven ? [] : otherItems;
 
   // One code lookup per store, remembered for the session, never one per gift.
+  // Skip stores where the free verify-merchant scan already confirmed no working codes.
   async function bestStoreCode(merchant: string): Promise<StoreCode> {
     if (merchant in storeCodesRef.current) return storeCodesRef.current[merchant];
     const best: StoreCode = { percent: 0, percentProven: false, dollarsOff: 0, minOrder: 0 };
+    const v = verifications[merchant];
+    if (
+      !merchant ||
+      merchant === "unknown" ||
+      v?.verdict === "CONFIDENT_NO" ||
+      (v?.verdict === "VERIFIED_OK" && (v.workingCount ?? 0) === 0)
+    ) {
+      storeCodesRef.current[merchant] = best;
+      return best;
+    }
     try {
       const res = await fetch("/api/mcp/checkout", {
         method: "POST",

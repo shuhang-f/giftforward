@@ -1,8 +1,23 @@
 import { NextResponse } from "next/server";
+import { unstable_cache } from "next/cache";
 import { callMcpTool, inferKnownCategorySlug } from "@/lib/mcp";
 import type { TruthConsultData, TruthLaw } from "@/lib/types";
 
 export const maxDuration = 60;
+
+const CONSULT_TTL_SECONDS = 24 * 60 * 60; // 24 hours — Axioms ground-truth laws are stable
+
+const cachedConsult = unstable_cache(
+  async (category: string, topic: string, question: string) => {
+    const args: Record<string, unknown> = {};
+    if (category) args.category = category;
+    else if (topic) args.topic = topic;
+    if (question) args.question = question;
+    return callMcpTool("axioms", "axioms_consult", args, { useCache: true });
+  },
+  ["mcp-consult-v1"],
+  { revalidate: CONSULT_TTL_SECONDS }
+);
 
 export async function POST(req: Request) {
   try {
@@ -20,27 +35,28 @@ export async function POST(req: Request) {
     const inferredSlug =
       explicitCategory || (rawTopic ? inferKnownCategorySlug(rawTopic) : undefined);
 
-    const args: Record<string, unknown> = {};
-    if (inferredSlug) {
-      args.category = inferredSlug;
-    } else if (rawTopic) {
-      args.topic = rawTopic.slice(0, 200);
-    } else {
+    if (!inferredSlug && !rawTopic) {
       return NextResponse.json(
         { error: "Provide category or topic" },
         { status: 400 }
       );
     }
-    if (question) {
-      args.question = question.slice(0, 500);
-    }
 
-    const { structured, text, trace } = await callMcpTool(
-      "axioms",
-      "axioms_consult",
-      args,
-      { useCache: true, forceRefresh: Boolean(body.forceRefresh) }
-    );
+    const catArg = inferredSlug || "";
+    const topicArg = inferredSlug ? "" : (rawTopic || "").slice(0, 200);
+    const questionArg = (question || "").slice(0, 500);
+
+    const { structured, text, trace } = body.forceRefresh
+      ? await callMcpTool(
+          "axioms",
+          "axioms_consult",
+          {
+            ...(catArg ? { category: catArg } : { topic: topicArg }),
+            ...(questionArg ? { question: questionArg } : {}),
+          },
+          { useCache: true, forceRefresh: true }
+        )
+      : await cachedConsult(catArg, topicArg, questionArg);
 
     const status = String(structured.status || "error") as TruthConsultData["status"];
     const pack = (structured.pack as Record<string, unknown> | undefined) ?? {};
